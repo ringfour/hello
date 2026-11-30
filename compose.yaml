@@ -1,0 +1,75 @@
+services:
+  robot:
+    image: ${HELLO_RINGFOUR_ROBOT_IMAGE:?Set the local robot image tag}
+    pull_policy: never
+    networks: [robot]
+
+  agent:
+    image: ${RINGFOUR_AGENT_IMAGE:?Set the locally built Agent image tag}
+    pull_policy: never
+    depends_on: [robot]
+    command:
+      - agent
+      - --profile
+      - /etc/ringfour/profile.yaml
+      - --socket
+      - none
+      - --host
+      - 0.0.0.0
+      - --port
+      - "10101"
+      - --trusted-tcp
+      - --audit-dir
+      - /var/lib/ringfour/audit
+      - --state-dir
+      - /var/lib/ringfour/state
+      - --ros-args
+      - -p
+      - use_sim_time:=true
+    environment:
+      ROS_DOMAIN_ID: ${XLEROBOT_ROS_DOMAIN_ID:-185}
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+      ROS_LOCALHOST_ONLY: "0"
+      HOME: /var/lib/ringfour
+      ROS_HOME: /var/lib/ringfour/.ros
+      RINGFOUR_STATE: /var/lib/ringfour/state
+    volumes:
+      - ${HELLO_RINGFOUR_PROFILE:?Set the Agent profile path}:/etc/ringfour/profile.yaml:ro
+      - agent-state:/var/lib/ringfour
+    restart: unless-stopped
+    networks: [robot]
+
+  daemon:
+    image: ${RINGFOUR_DAEMON_IMAGE:?Set the locally built Daemon image tag}
+    pull_policy: never
+    depends_on: [agent]
+    environment:
+      DAEMON_DB_PATH: /data/ringfour.db
+      PLATFORM_API_URL: https://api.ringfour.eu
+      RINGFOUR_STATUS_HOST: 0.0.0.0
+      RINGFOUR_APPS_ENABLED: "true"
+      RINGFOUR_ENGINE_SOCKET: /var/run/docker.sock
+      RINGFOUR_APP_NETWORK: ${HELLO_RINGFOUR_NETWORK:?Set the Docker-visible network name}
+      RINGFOUR_APP_RUNTIME_URL: http://daemon:8081
+      RINGFOUR_AGENT_URI: ws://agent:10101
+    volumes:
+      - daemon-data:/data
+      - type: bind
+        source: ${HELLO_RINGFOUR_ENGINE_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+        read_only: true
+    group_add:
+      - ${HELLO_RINGFOUR_ENGINE_GID:?Set the Docker socket group ID}
+    ports:
+      - 127.0.0.1:${HELLO_RINGFOUR_STATUS_PORT:-8083}:8083
+    restart: unless-stopped
+    networks: [robot]
+
+volumes:
+  agent-state:
+  daemon-data:
+
+networks:
+  robot:
+    name: ${HELLO_RINGFOUR_NETWORK:?Set the Docker-visible network name}
+

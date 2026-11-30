@@ -1,0 +1,50 @@
+# XLeRobot lean simulator, reviewed against its ROS interface at 66431c8.
+name: xlerobot
+model: XLeRobot simulation
+version: "1"
+protocol: 1
+frames: {map: map, odom: odom, base: base_footprint}
+
+mobility:
+  locomotion: omni
+  cmd_vel: /cmd_vel
+  cmd_vel_stamped: false
+  odom_topic: /odom
+  nav2_navigate_to_pose: /navigate_to_pose
+  max_linear: 0.25
+  max_angular: 0.5
+
+groups:
+  left:
+    kind: arm
+    controllers: {trajectory: left_arm_controller}
+    joints: [Rotation_L, Pitch_L, Elbow_L, Wrist_Pitch_L, Wrist_Roll_L, Jaw_L]
+    goal_tolerance: 0.08
+  right:
+    kind: arm
+    controllers: {trajectory: right_arm_controller}
+    joints: [Rotation_R, Pitch_R, Elbow_R, Wrist_Pitch_R, Wrist_Roll_R, Jaw_R]
+    goal_tolerance: 0.08
+  head:
+    kind: pointing
+    pointing_frame: head_camera_link
+    controllers: {trajectory: head_controller}
+    joints: [head_pan_joint, head_tilt_joint]
+    goal_tolerance: 0.08
+
+cameras:
+  head:
+    rgb: /camera/mapping/image_raw
+    depth: /camera/aligned_depth_to_color/image_raw
+    info: /camera/mapping/camera_info
+    frame: head_camera_rgb_optical_frame
+    optical: true
+    max_stream_fps: 15.0
+
+imu: {topic: /imu/data}
+teleop: {max_watchdog: 0.5}
+audit: {dir: /var/lib/ringfour/audit, retention_mb: 200}
+safety:
+  stop_on_disconnect: true
+  feedback_max_age: 0.5
+
