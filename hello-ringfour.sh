@@ -108,6 +108,9 @@ ensure_source() {
 
 check_pins() {
     local value
+    [[ $RINGFOUR_PLATFORM_RELEASE =~ ^main-[0-9]+-[0-9]+$ &&
+       $RINGFOUR_CLI_RELEASE == "$RINGFOUR_PLATFORM_RELEASE" ]] ||
+        fail "The Daemon and CLI must use one complete Platform release."
     for value in "$XLEROBOT_COMMIT" "$RINGFOUR_AGENT_COMMIT" "$RINGFOUR_DAEMON_COMMIT"; do
         [[ $value =~ ^[0-9a-f]{40}$ ]] || fail "A source commit in versions.env is not a full Git SHA."
     done
@@ -229,11 +232,7 @@ setup() {
     fi
     start_stack
     if [[ $INSTALL_CLI == yes ]]; then
-        if command -v ringfour-cli >/dev/null 2>&1; then
-            say "Ringfour CLI is already installed."
-        else
-            "$ROOT/scripts/install-cli.sh" "$RINGFOUR_CLI_RELEASE"
-        fi
+        "$ROOT/scripts/install-cli.sh" "$RINGFOUR_CLI_RELEASE"
     fi
     if [[ $SETUP_TUTORIALS == yes ]]; then
         # shellcheck source=tutorials.env
@@ -334,7 +333,7 @@ doctor() {
     if [[ -f $STATE_FILE ]]; then load_selection; say "Saved environment: $ROBOT $MODE."; fi
     say "Pinned Robot: $XLEROBOT_COMMIT"
     say "Pinned Agent: $RINGFOUR_AGENT_COMMIT (SDK wheel SHA-256 checked by its build)"
-    say "Pinned Daemon: $RINGFOUR_DAEMON_COMMIT"
+    say "Pinned Platform release: $RINGFOUR_PLATFORM_RELEASE (Daemon $RINGFOUR_DAEMON_COMMIT; optional CLI from the same release)"
     say "Local status after start: http://127.0.0.1:8083/"
 }
 

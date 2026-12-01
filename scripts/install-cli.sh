@@ -27,5 +27,11 @@ if [[ -z $uv_bin ]]; then
         UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh "$tmp/install-uv.sh"
     fi
 fi
-"$uv_bin" tool install --python 3.13 "$tmp/$wheel"
-echo 'Ringfour CLI installed. Run ringfour-cli login to authenticate, or use Studio without CLI login.'
+version=${wheel#ringfour_cli-}
+version=${version%-py3-none-any.whl}
+if "$uv_bin" tool list | grep -Fxq "ringfour-cli v$version"; then
+    echo "Ringfour CLI $version is already installed."
+    exit 0
+fi
+"$uv_bin" tool install --force --python 3.13 "$tmp/$wheel"
+echo "Ringfour CLI $version installed. Run ringfour-cli login to authenticate, or use Studio without CLI login."
