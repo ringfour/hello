@@ -1,77 +1,43 @@
-# hello-ringfour
+Hello, Ringfour 👋
+Meet your first Ringfour robot. It’s an XLeRobot with two arms, a camera and a furnished apartment to explore. Start it in MuJoCo, give it a name in Studio, and use it to try out robot Apps.
 
-Start an XLeRobot simulation, connect it to Ringfour, and run a first App from Studio.
+You can do this with a laptop and a terminal.
+[!NOTE]
+This is a preview for Windows with WSL 2 on x86-64 and Apple Silicon macOS. The Mac renderer and viewer still need a hardware acceptance run. You can try the simulator and Studio pairing today. The Camera Bot walkthrough is waiting on a validated App release.
 
-## Current status
+1. Start the robot
+On Windows, you’ll need WSL 2 with WSLg and GPU support, Docker Desktop running with WSL integration enabled for your distro, and Git. On Apple Silicon macOS, you’ll need Docker Desktop, Git, and Python 3.12; see the [Mac setup guide](docs/macos.md). Install curl if you want the optional Ringfour CLI.
 
-The WSL2 launcher and Compose integration are implemented for local testing.
-It builds the Robot, Agent and Daemon images locally from pinned source. The
-Agent build downloads and verifies the public SDK wheel. A fresh-user release
-still needs an end-to-end run and a validated Camera Bot revision. The
-15-minute first-App target has not been measured. See [the implementation
-spec](specs.md).
+Run this in your WSL terminal or Mac Terminal:
+git clone https://github.com/ringfour/hello.git
+cd hello
+./hello-ringfour.sh
+The launcher asks whether to install the Ringfour CLI and show tutorial App guidance. The CLI is handy if you want to build Apps or work from the terminal. You can do the rest of this walkthrough in Studio.
 
-## WSL2 setup
+The first startup builds the images locally, so give it some time. Later starts reuse them. Look for the MuJoCo window on your desktop.
+2. Give it a name
+1. Open the local robot page and copy the pairing code.
+2. Sign in to Ringfour Studio and add a robot to your workspace.
+3. Enter the code, give your XLeRobot a name, and open it in Studio to see what it can do.
+If the code expires, refresh the local page for the current one.
+3. Take a picture 📸
+Once the Camera Bot tutorial is available, install it on your XLeRobot in Studio. Select the head camera, choose a small capture, and hit Run. Open Logbook to see the photo your robot took.
+Come back anytime
+Run ./hello-ringfour.sh again to open the menu. You can also run these commands directly:
+Command	What it does
+./hello-ringfour.sh start	Bring the robot back online
+./hello-ringfour.sh stop	Shut down the stack
+./hello-ringfour.sh viewer	Reopen MuJoCo without restarting the robot
+./hello-ringfour.sh status	Check the containers and find the pairing page
 
-Install Docker Desktop with WSL integration, WSLg/GPU support, Git and curl.
-Use a WSL2 shell with a local Docker context. The Robot, Agent and Daemon
-images are built locally from pinned source commits. The Robot build also
-fetches its pinned submodules; the Agent build fetches a public SDK wheel and
-checks its SHA-256 before installation.
 
-```sh
-./hello-ringfour.sh doctor
-./hello-ringfour.sh setup
-```
+Your enrollment and saved map survive a normal stop and restart. If an App is still running and the launcher can’t stop it, stop the App in Studio and wait for it to finish stopping before retrying.
+Stuck?
+- Setup won’t start. Run ./hello-ringfour.sh doctor to check your host, Docker and the release pins. After fixing the problem, run ./hello-ringfour.sh setup to resume.
+- The simulator stalls. Run ./hello-ringfour.sh logs robot --follow to see what the robot service is doing.
+- On WSL, if a command asks for the Docker socket group ID, run this in the same shell, then retry:
+  export HELLO_RINGFOUR_ENGINE_GID="$(stat -c '%g' /var/run/docker.sock)"
+Curious what’s running?
+XLeRobotROS provides the robot, ROS 2 Jazzy, MuJoCo, RTAB-Map and Nav2. The [Agent profile](robots/xlerobot/agent-profile.yaml) connects the robot’s ROS interfaces to Ringfour Apps. The Daemon handles pairing and App execution.
 
-The launcher saves choices under `~/.local/state/hello-ringfour` and source
-under `~/.cache/hello-ringfour/`. It builds each image once per pinned source
-revision. Its Compose project is always `hello-ringfour`, even
-when run from another directory. The map, Agent state and Daemon identity live
-in named Docker volumes and survive `stop` and `start`.
-
-The source commits, local image tags and SDK wheel checksum live in
-[versions.env](versions.env). `doctor` checks these pins and the WSL graphics
-path. The Daemon receives a read-only Docker socket mount and
-the socket's group ID so it can manage App containers. Only its read-only
-status page is published to host loopback.
-
-## Pairing and first App
-
-After the services start, open <http://127.0.0.1:8083/> for the current
-pairing code and status. Open <https://studio.ringfour.eu>, sign in, add the
-robot, enter the code, choose your workspace and name the robot. The code
-expires and the Daemon replaces it; use the current status page rather than
-old log lines.
-
-When Camera Bot has a validated revision, install it in Studio for the paired
-robot. Select the available `head` camera, choose a small capture, start the
-App yourself, then inspect the image in Logbook. The launcher never starts an
-App automatically. Camera Bot remains a release blocker at present.
-
-The optional CLI is installed only after you choose it during setup. Its
-installer verifies the pinned release wheel checksum. CLI login on WSL needs a
-working Secret Service keyring and D-Bus session; Studio works without CLI
-login. See the [Platform CLI guide](https://github.com/ringfour/ringfour-platform/blob/main/apps/cli/README.md).
-
-## Commands
-
-| Command | Effect |
-| --- | --- |
-| `./hello-ringfour.sh` | First setup or a small menu for the saved environment |
-| `./hello-ringfour.sh setup` | Resume setup |
-| `./hello-ringfour.sh start` | Build missing images and start services |
-| `./hello-ringfour.sh stop` | Stop active Apps through an authenticated CLI if possible, then stop services |
-| `./hello-ringfour.sh status` | Show containers and local pairing/status link |
-| `./hello-ringfour.sh logs [robot\|agent\|daemon] [--follow]` | Show the latest 100 log lines |
-| `./hello-ringfour.sh viewer` | Reopen the WSL MuJoCo window without restarting ROS |
-| `./hello-ringfour.sh doctor` | Check WSL, Docker, graphics and release pins |
-
-If an App is active and the CLI is unavailable or signed out, `stop` leaves the
-stack running. Stop the App in Studio and wait for acknowledgement, then retry.
-Normal stop keeps all data volumes. Deleting an environment and its data is a
-separate operation and is not implemented by this launcher.
-
-Native Linux, macOS and physical XLeRobot are still unvalidated. See
-[macOS](docs/macos.md) and [hardware](docs/hardware.md).
-
+Native Linux and the [physical XLeRobot](docs/hardware.md) are outside the current launcher preview. See [the implementation spec](specs.md) for the next steps.

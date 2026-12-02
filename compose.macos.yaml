@@ -1,0 +1,20 @@
+# Apple Silicon host settings for the pinned XLeRobotROS Compose base.
+services:
+  robot:
+    platform: linux/arm64
+    build:
+      context: ${HELLO_RINGFOUR_ROBOT_SOURCE:?Set the pinned robot source path}
+      dockerfile: docker/Dockerfile
+      args:
+        ROS_RENDERING_IMAGE: ${HELLO_RINGFOUR_RENDERING_IMAGE:?Build the Mac rendering image first}
+    devices: !override []
+    volumes: !override
+      - ${HELLO_RINGFOUR_RUNTIME_DIR:?Set the shared runtime directory}:/run/xlerobot
+      - xlerobot-maps:/var/lib/xlerobot/maps
+    environment:
+      XLEROBOT_CONTAINER_VIEWER: "false"
+      GALLIUM_DRIVER: zink
+      LD_LIBRARY_PATH: /opt/mesa-25.1.9/lib
+      DISPLAY: ""
+    ports:
+      - "127.0.0.1:8765:8765"

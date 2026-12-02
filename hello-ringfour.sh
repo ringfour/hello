@@ -10,6 +10,7 @@ AGENT_CHECKOUT=$CACHE_DIR/ringfour-agent
 DAEMON_CHECKOUT=$CACHE_DIR/ringfour-platform
 PROJECT=hello-ringfour
 LOCK_DIR=$STATE_DIR/setup.lock
+HOST_OS=$(uname -s)
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'hello-ringfour: %s\n' "$*" >&2; exit 1; }
@@ -40,8 +41,8 @@ load_selection() {
 
 socket_group() {
     local socket=${HELLO_RINGFOUR_ENGINE_SOCKET:-/var/run/docker.sock}
-    [[ -S $socket ]] || fail "Docker Engine socket $socket is missing. Start Docker Desktop with WSL integration."
-    if [[ $(uname -s) == Darwin ]]; then
+    [[ -S $socket ]] || fail "Docker Engine socket $socket is missing. Start Docker Desktop and select its local context."
+    if [[ $HOST_OS == Darwin ]]; then
         HELLO_RINGFOUR_ENGINE_GID=$(stat -f %g "$socket")
     else
         HELLO_RINGFOUR_ENGINE_GID=$(stat -c %g "$socket")
@@ -53,18 +54,40 @@ check_host() {
     need git
     need docker
     docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required. Enable the Docker Compose plugin."
-    docker info >/dev/null 2>&1 || fail "Docker Engine is unavailable. Start Docker Desktop and enable WSL integration."
+    docker info >/dev/null 2>&1 || fail "Docker Engine is unavailable. Start Docker Desktop."
     local endpoint
     endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$(docker context show)")
     [[ $endpoint == unix://* && ${DOCKER_HOST:-} != tcp://* && ${DOCKER_HOST:-} != ssh://* ]] ||
         fail "The current Docker context is remote ($endpoint). Select a local Docker Engine."
-    [[ $(uname -s) == Linux && -r /proc/version &&
-       $(tr '[:upper:]' '[:lower:]' </proc/version) == *microsoft* ]] ||
-        fail "This release is validated for WSL2 only. Native Linux and macOS are not enabled yet."
-    [[ $(uname -m) == x86_64 ]] || fail "This release is validated on WSL2 x86_64 only."
-    [[ -e /dev/dxg ]] || fail "WSLg GPU device /dev/dxg is missing. Update WSL and enable GPU support."
-    [[ -d /usr/lib/wsl/lib ]] || fail "WSL graphics libraries are missing at /usr/lib/wsl/lib."
-    [[ -n ${DISPLAY:-} && -d /tmp/.X11-unix ]] || fail "WSLg display is unavailable. Start a WSLg session and check DISPLAY."
+    if [[ $HOST_OS == Darwin ]]; then
+        [[ $(uname -m) == arm64 ]] || fail "The Mac renderer currently requires Apple Silicon (arm64)."
+        local compose_version major minor patch
+        compose_version=$(docker compose version --short)
+        compose_version=${compose_version#v}
+        IFS=. read -r major minor patch <<< "$compose_version"
+        [[ $major =~ ^[0-9]+$ && $minor =~ ^[0-9]+$ && $patch =~ ^[0-9]+$ ]] ||
+            fail "Could not read the Docker Compose version. Update Docker Desktop."
+        (( major > 2 || (major == 2 && (minor > 24 || (minor == 24 && patch >= 4))) )) ||
+            fail "Docker Compose 2.24.4 or newer is required for the Mac overlay. Update Docker Desktop."
+        need "${XLEROBOT_MAC_PYTHON:-python3.12}"
+        [[ -z ${DOCKER_HOST:-} || $DOCKER_HOST == unix://* ]] || fail "Select a local Unix Docker socket."
+        if [[ -n ${DOCKER_HOST:-} ]]; then
+            HELLO_RINGFOUR_ENGINE_SOCKET=${DOCKER_HOST#unix://}
+        else
+            HELLO_RINGFOUR_ENGINE_SOCKET=${endpoint#unix://}
+        fi
+        export HELLO_RINGFOUR_ENGINE_SOCKET
+        DOCKER_DEFAULT_PLATFORM=linux/arm64
+        export DOCKER_DEFAULT_PLATFORM
+    else
+        [[ $HOST_OS == Linux && -r /proc/version &&
+           $(tr '[:upper:]' '[:lower:]' </proc/version) == *microsoft* ]] ||
+            fail "This release supports WSL2 x86-64 and Apple Silicon macOS."
+        [[ $(uname -m) == x86_64 ]] || fail "The WSL2 renderer requires x86-64."
+        [[ -e /dev/dxg ]] || fail "WSLg GPU device /dev/dxg is missing. Update WSL and enable GPU support."
+        [[ -d /usr/lib/wsl/lib ]] || fail "WSL graphics libraries are missing at /usr/lib/wsl/lib."
+        [[ -n ${DISPLAY:-} && -d /tmp/.X11-unix ]] || fail "WSLg display is unavailable. Start a WSLg session and check DISPLAY."
+    fi
     socket_group
 }
 
@@ -76,7 +99,23 @@ compose_files() {
         maps=$CHECKOUT/docker/compose.maps.yml
     fi
     [[ -f $base && -f $maps ]] || fail "Pinned XLeRobot checkout has no supported Compose files. Run setup again."
-    COMPOSE_ARGS=(-p "$PROJECT" --project-directory "$CHECKOUT" -f "$base" -f "$maps" -f "$ROOT/compose.yaml")
+    COMPOSE_ARGS=(-p "$PROJECT" --project-directory "$CHECKOUT" -f "$base" -f "$maps")
+    if [[ $HOST_OS == Darwin ]]; then
+        if [[ -z ${HELLO_RINGFOUR_ENGINE_SOCKET:-} ]]; then
+            local endpoint
+            endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$(docker context show)")
+            [[ $endpoint == unix://* ]] || fail "Select a local Docker context."
+            HELLO_RINGFOUR_ENGINE_SOCKET=${endpoint#unix://}
+            export HELLO_RINGFOUR_ENGINE_SOCKET
+        fi
+        HELLO_RINGFOUR_RUNTIME_DIR=$CHECKOUT/.runtime/lean
+        HELLO_RINGFOUR_ROBOT_SOURCE=$CHECKOUT
+        HELLO_RINGFOUR_RENDERING_IMAGE=hello-ringfour/rendering:${XLEROBOT_COMMIT:0:12}
+        export HELLO_RINGFOUR_RUNTIME_DIR HELLO_RINGFOUR_ROBOT_SOURCE HELLO_RINGFOUR_RENDERING_IMAGE
+        mkdir -p "$HELLO_RINGFOUR_RUNTIME_DIR"
+        COMPOSE_ARGS+=(-f "$ROOT/compose.macos.yaml")
+    fi
+    COMPOSE_ARGS+=(-f "$ROOT/compose.yaml")
 }
 
 dc() { docker compose "${COMPOSE_ARGS[@]}" "$@"; }
@@ -148,6 +187,12 @@ build_integrations() {
 }
 
 build_robot() {
+    if [[ $HOST_OS == Darwin ]] && ! docker image inspect "$HELLO_RINGFOUR_RENDERING_IMAGE" >/dev/null 2>&1; then
+        say "Building the Apple Silicon rendering base image. This can take a while…"
+        docker build --platform linux/arm64 --target lighter -f "$CHECKOUT/docker/rendering/Dockerfile" \
+            -t "$HELLO_RINGFOUR_RENDERING_IMAGE" "$CHECKOUT" ||
+            fail "Rendering image build failed. Inspect the output and rerun setup."
+    fi
     if ! docker image inspect "$HELLO_RINGFOUR_ROBOT_IMAGE" >/dev/null 2>&1; then
         say "Building the XLeRobot image locally. This first build can take a while…"
         dc build robot || fail "Robot image build failed. Inspect the output and rerun setup."
@@ -203,6 +248,17 @@ start_stack() {
     say "Pairing and App status: http://127.0.0.1:8083/"
     say "Studio: https://studio.ringfour.eu"
     say "Run ./hello-ringfour.sh status or ./hello-ringfour.sh logs if startup stalls."
+    if [[ $HOST_OS == Darwin ]]; then
+        start_mac_viewer
+    fi
+}
+
+start_mac_viewer() {
+    [[ -f $CHECKOUT/mac/mujoco-viewer.sh ]] || fail "Pinned XLeRobot checkout has no macOS viewer."
+    mkdir -p "$STATE_DIR"
+    nohup "$CHECKOUT/mac/mujoco-viewer.sh" --runtime "$HELLO_RINGFOUR_RUNTIME_DIR" \
+        --host 127.0.0.1 --port 8765 > "$STATE_DIR/viewer.log" 2>&1 < /dev/null &
+    say "Starting the Mac MuJoCo viewer. If it does not open, see $STATE_DIR/viewer.log."
 }
 
 save_selection() {
@@ -224,7 +280,7 @@ ask_yes_no() {
 setup() {
     acquire_lock
     if [[ ! -f $STATE_FILE ]]; then
-        say "Robot: XLeRobot simulation (WSL2). Physical hardware is not validated yet."
+        say "Robot: XLeRobot simulation. Physical hardware is not validated yet."
         ROBOT=xlerobot MODE=simulation
         INSTALL_CLI=$(ask_yes_no "Install the optional Ringfour CLI for terminal/App development?")
         SETUP_TUTORIALS=$(ask_yes_no "Set up tutorial App guidance?")
@@ -281,8 +337,13 @@ viewer() {
     load_selection
     compose_files
     [[ -n $(dc ps -q robot) ]] || fail "Robot is stopped. Run ./hello-ringfour.sh start."
-    dc exec -d -T robot python -m xlerobot_viewer --runtime /run/xlerobot --host 127.0.0.1 --port 8765 --timeout 30
-    say "Requested a new MuJoCo window in the running robot container."
+    if [[ $HOST_OS == Darwin ]]; then
+        "$CHECKOUT/mac/mujoco-viewer.sh" --runtime "$HELLO_RINGFOUR_RUNTIME_DIR" \
+            --host 127.0.0.1 --port 8765
+    else
+        dc exec -d -T robot python -m xlerobot_viewer --runtime /run/xlerobot --host 127.0.0.1 --port 8765 --timeout 30
+        say "Requested a new MuJoCo window in the running robot container."
+    fi
 }
 
 stop_stack() {
@@ -328,7 +389,7 @@ stop_stack() {
 doctor() {
     load_pins
     check_host
-    say "WSL2, graphics, Docker Engine and Compose: available."
+    say "$HOST_OS, Docker Engine and Compose: available."
     check_pins
     if [[ -f $STATE_FILE ]]; then load_selection; say "Saved environment: $ROBOT $MODE."; fi
     say "Pinned Robot: $XLEROBOT_COMMIT"

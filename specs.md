@@ -4,7 +4,7 @@
 
 Create Ringfour's small, interactive entry point for getting a supported robot into Studio and running a first App.
 
-Launch with XLeRobot simulation on WSL. Add macOS after its viewer path is verified, and physical XLeRobot after the stock hardware integration is validated. Target the vanilla kit available for purchase.
+Launch with XLeRobot simulation on WSL. The Apple Silicon macOS path is implemented and awaits a hardware acceptance run. Add physical XLeRobot after the stock hardware integration is validated. Target the vanilla kit available for purchase.
 
 With prerequisites installed, a new user should reach their first successful App result in Logbook within 15 minutes. Measure this during validation before publishing the claim. Local image build time depends on the host and source download time depends on the connection.
 
@@ -155,7 +155,7 @@ Keep this compact. A suitable layout is:
 | `README.md` | WSL quickstart, pairing, first App and lifecycle commands |
 | `.gitignore` | Exclude local selections, runtime files and credentials |
 
-Compose file order: XLeRobotROS base `docker-compose.yml`, the upstream host override where needed, upstream `docker-compose.maps.yml`, then hello-ringfour `compose.yaml`. Use the base configuration for WSL and the upstream Linux override once verified. The Mac path needs a validated upstream override that removes WSL devices and mounts and exposes the viewer stream on loopback. The current `docker/compose.lighter.yml` is a development input for that pass, with a separate local rendering base build that must be validated.
+Compose file order: XLeRobotROS base `docker-compose.yml`, the upstream host override where needed, upstream `docker-compose.maps.yml`, then hello-ringfour `compose.yaml`. Use the base configuration for WSL and the upstream Linux override once verified. The Mac launcher inserts `compose.macos.yaml` before `compose.yaml` to remove WSL devices and mounts, select the locally built Lighter rendering base, and expose the viewer stream on loopback. That rendering path still needs a Mac hardware acceptance run.
 
 Pass absolute Compose file paths, the XLeRobotROS checkout as the project directory, and the saved hello-ringfour project name. Compose resolves relative paths against the base, so use an absolute bind source for hello-ringfour's Agent profile. The Ringfour overlay assigns revision-specific local image tags; verify the merged config, including those tags, network, runtime directory and map mount. Build missing images from their pinned source checkouts, then start with `docker compose up -d --no-build` and no registry pull.
 
@@ -205,7 +205,7 @@ Cover Docker stopped, permissions, source or SDK download failure, image build f
 
 Distinguish services running, robot capabilities available, enrollment complete, platform connected and tutorial installed. If a state cannot be verified through existing interfaces, say where the user can check it.
 
-Keep the README focused on prerequisites, setup, pairing, first App, stop/start and troubleshooting. Keep Mac details in `docs/macos.md`. Use its validated runtime instructions, including Lighter if that becomes the verified path. Until then, retain the native viewer workaround and label its status accurately.
+Keep the README focused on prerequisites, setup, pairing, first App, stop/start and troubleshooting. Keep Mac details in `docs/macos.md`. The Mac launcher uses the native viewer and Lighter image; label their hardware validation status accurately.
 
 Keep experimental notes, proof, benchmark records and discarded approaches in an archive outside this repository. Public docs contain only current instructions and concise, substantiated requirements.
 
