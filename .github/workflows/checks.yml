@@ -13,9 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check Bash syntax
-        run: bash -n hello-ringfour.sh scripts/install-cli.sh
+        run: bash -n hello-ringfour.sh mac/viewer.sh scripts/install-cli.sh
       - name: Check shell scripts
         run: |
           docker run --rm -w /source -v "$PWD:/source:ro" \
             koalaman/shellcheck:stable@sha256:bb596a0d169b85ddd81d8b6d3a2ff6d5baf5fca10b97f575ebc647c3dff62b3d \
-            -x hello-ringfour.sh scripts/install-cli.sh
+            -x hello-ringfour.sh mac/viewer.sh scripts/install-cli.sh

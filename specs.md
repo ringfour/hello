@@ -90,7 +90,7 @@ Reuse XLeRobot's viewer implementation and release-matched assets.
 
 On WSL, let the upstream container viewer open through WSLg. Avoid starting another viewer. If the window is closed, `viewer` must reopen it without resetting simulation or enrollment.
 
-On macOS, `./hello-ringfour.sh viewer` calls `mac/mujoco-viewer.sh` from the pinned XLeRobotROS checkout with the runtime directory and forwarded loopback port. The upstream script manages its Python 3.12 environment and launches `mjpython`. The simulator writes `scene.mjb` at startup. The native viewer loads it on attach and receives live state over the existing local stream. Keep setup and prerequisites in `docs/macos.md`.
+On macOS, `./hello-ringfour.sh viewer` calls the local `mac/viewer.sh` wrapper with the pinned XLeRobotROS checkout, runtime directory and forwarded loopback port. The wrapper manages the Python 3.12 environment in the pinned checkout and runs the custom GLFW viewer with regular Python so its window is created on the macOS main thread. The simulator writes `scene.mjb` at startup. The native viewer loads it on attach and receives live state over the existing local stream. Keep setup and prerequisites in `docs/macos.md`.
 
 The viewer is optional for robot operation. Closing it leaves ROS, Agent and Daemon running. Report viewer failure separately from robot-stack failure.
 
@@ -155,7 +155,7 @@ Keep this compact. A suitable layout is:
 | `README.md` | WSL quickstart, pairing, first App and lifecycle commands |
 | `.gitignore` | Exclude local selections, runtime files and credentials |
 
-Compose file order: XLeRobotROS base `docker-compose.yml`, the upstream host override where needed, upstream `docker-compose.maps.yml`, then hello-ringfour `compose.yaml`. Use the base configuration for WSL and the upstream Linux override once verified. The Mac launcher inserts `compose.macos.yaml` before `compose.yaml` to remove WSL devices and mounts, select the locally built Lighter rendering base, and expose the viewer stream on loopback. That rendering path still needs a Mac hardware acceptance run.
+Compose file order: XLeRobotROS base `docker-compose.yml`, the upstream host override where needed, upstream `docker-compose.maps.yml`, then hello-ringfour `compose.yaml`. Use the base configuration for WSL and the upstream Linux override once verified. The Mac launcher inserts `compose.macos.yaml` before `compose.yaml` to remove WSL devices and mounts, select the locally built Lighter rendering base, use Mesa llvmpipe for the container camera, and expose the viewer stream on loopback. It supports the selected local Docker Desktop or Lighter context; Lighter containers mount its guest `/var/run/docker.sock` for App management. Studio pairing and App execution still need a Mac hardware acceptance run.
 
 Pass absolute Compose file paths, the XLeRobotROS checkout as the project directory, and the saved hello-ringfour project name. Compose resolves relative paths against the base, so use an absolute bind source for hello-ringfour's Agent profile. The Ringfour overlay assigns revision-specific local image tags; verify the merged config, including those tags, network, runtime directory and map mount. Build missing images from their pinned source checkouts, then start with `docker compose up -d --no-build` and no registry pull.
 

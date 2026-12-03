@@ -40,21 +40,36 @@ load_selection() {
 }
 
 socket_group() {
-    local socket=${HELLO_RINGFOUR_ENGINE_SOCKET:-/var/run/docker.sock}
-    [[ -S $socket ]] || fail "Docker Engine socket $socket is missing. Start Docker Desktop and select its local context."
-    if [[ $HOST_OS == Darwin ]]; then
-        HELLO_RINGFOUR_ENGINE_GID=$(stat -f %g "$socket")
+    local context endpoint client_socket
+    context=$(docker context show)
+    endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$context")
+    client_socket=${DOCKER_HOST:-$endpoint}
+    [[ $client_socket == unix://* ]] || fail "Select a local Unix Docker context."
+    client_socket=${client_socket#unix://}
+    [[ -S $client_socket ]] ||
+        fail "Docker socket $client_socket is missing for context $context. If using Lighter, run lighter start."
+    if [[ $HOST_OS == Darwin && $context == lighter && $client_socket == "$HOME/.lighter/docker.sock" ]]; then
+        # Lighter's Mac socket is a client endpoint. Containers mount the guest
+        # socket, owned by root:docker (GID 101 in Lighter's Alpine guest).
+        HELLO_RINGFOUR_ENGINE_SOCKET=/var/run/docker.sock
+        HELLO_RINGFOUR_ENGINE_GID=101
+    elif [[ $HOST_OS == Darwin ]]; then
+        # Docker Desktop presents this bind mount as a root:root proxy socket
+        # inside Linux containers, regardless of the Mac socket's group.
+        HELLO_RINGFOUR_ENGINE_SOCKET=$client_socket
+        HELLO_RINGFOUR_ENGINE_GID=0
     else
-        HELLO_RINGFOUR_ENGINE_GID=$(stat -c %g "$socket")
+        HELLO_RINGFOUR_ENGINE_SOCKET=$client_socket
+        HELLO_RINGFOUR_ENGINE_GID=$(stat -c %g "$client_socket")
     fi
-    export HELLO_RINGFOUR_ENGINE_GID
+    export HELLO_RINGFOUR_ENGINE_SOCKET HELLO_RINGFOUR_ENGINE_GID
 }
 
 check_host() {
     need git
     need docker
     docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required. Enable the Docker Compose plugin."
-    docker info >/dev/null 2>&1 || fail "Docker Engine is unavailable. Start Docker Desktop."
+    docker info >/dev/null 2>&1 || fail "Docker Engine is unavailable. Start the selected local engine (for Lighter, run lighter start)."
     local endpoint
     endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$(docker context show)")
     [[ $endpoint == unix://* && ${DOCKER_HOST:-} != tcp://* && ${DOCKER_HOST:-} != ssh://* ]] ||
@@ -66,17 +81,11 @@ check_host() {
         compose_version=${compose_version#v}
         IFS=. read -r major minor patch <<< "$compose_version"
         [[ $major =~ ^[0-9]+$ && $minor =~ ^[0-9]+$ && $patch =~ ^[0-9]+$ ]] ||
-            fail "Could not read the Docker Compose version. Update Docker Desktop."
+            fail "Could not read the Docker Compose version. Update Docker Compose."
         (( major > 2 || (major == 2 && (minor > 24 || (minor == 24 && patch >= 4))) )) ||
-            fail "Docker Compose 2.24.4 or newer is required for the Mac overlay. Update Docker Desktop."
+            fail "Docker Compose 2.24.4 or newer is required for the Mac overlay. Update Docker Compose."
         need "${XLEROBOT_MAC_PYTHON:-python3.12}"
         [[ -z ${DOCKER_HOST:-} || $DOCKER_HOST == unix://* ]] || fail "Select a local Unix Docker socket."
-        if [[ -n ${DOCKER_HOST:-} ]]; then
-            HELLO_RINGFOUR_ENGINE_SOCKET=${DOCKER_HOST#unix://}
-        else
-            HELLO_RINGFOUR_ENGINE_SOCKET=${endpoint#unix://}
-        fi
-        export HELLO_RINGFOUR_ENGINE_SOCKET
         DOCKER_DEFAULT_PLATFORM=linux/arm64
         export DOCKER_DEFAULT_PLATFORM
     else
@@ -101,13 +110,6 @@ compose_files() {
     [[ -f $base && -f $maps ]] || fail "Pinned XLeRobot checkout has no supported Compose files. Run setup again."
     COMPOSE_ARGS=(-p "$PROJECT" --project-directory "$CHECKOUT" -f "$base" -f "$maps")
     if [[ $HOST_OS == Darwin ]]; then
-        if [[ -z ${HELLO_RINGFOUR_ENGINE_SOCKET:-} ]]; then
-            local endpoint
-            endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$(docker context show)")
-            [[ $endpoint == unix://* ]] || fail "Select a local Docker context."
-            HELLO_RINGFOUR_ENGINE_SOCKET=${endpoint#unix://}
-            export HELLO_RINGFOUR_ENGINE_SOCKET
-        fi
         HELLO_RINGFOUR_RUNTIME_DIR=$CHECKOUT/.runtime/lean
         HELLO_RINGFOUR_ROBOT_SOURCE=$CHECKOUT
         HELLO_RINGFOUR_RENDERING_IMAGE=hello-ringfour/rendering:${XLEROBOT_COMMIT:0:12}
@@ -115,6 +117,7 @@ compose_files() {
         mkdir -p "$HELLO_RINGFOUR_RUNTIME_DIR"
         COMPOSE_ARGS+=(-f "$ROOT/compose.macos.yaml")
     fi
+    socket_group
     COMPOSE_ARGS+=(-f "$ROOT/compose.yaml")
 }
 
@@ -134,7 +137,7 @@ ensure_source() {
     need git
     mkdir -p "$CACHE_DIR"
     if [[ ! -d $path/.git ]]; then
-        say "Fetching $repo…"
+        say "Fetching ${repo}…"
         git clone --no-checkout --depth 1 --branch "$branch" "$repo" "$path"
     fi
     if [[ $(git -C "$path" rev-parse HEAD 2>/dev/null || true) != "$commit" || ! -f $path/$marker ]]; then
@@ -254,9 +257,9 @@ start_stack() {
 }
 
 start_mac_viewer() {
-    [[ -f $CHECKOUT/mac/mujoco-viewer.sh ]] || fail "Pinned XLeRobot checkout has no macOS viewer."
+    [[ -f $CHECKOUT/tools/xlerobot_viewer/__main__.py ]] || fail "Pinned XLeRobot checkout has no macOS viewer."
     mkdir -p "$STATE_DIR"
-    nohup "$CHECKOUT/mac/mujoco-viewer.sh" --runtime "$HELLO_RINGFOUR_RUNTIME_DIR" \
+    nohup "$ROOT/mac/viewer.sh" "$CHECKOUT" --runtime "$HELLO_RINGFOUR_RUNTIME_DIR" \
         --host 127.0.0.1 --port 8765 > "$STATE_DIR/viewer.log" 2>&1 < /dev/null &
     say "Starting the Mac MuJoCo viewer. If it does not open, see $STATE_DIR/viewer.log."
 }
@@ -316,6 +319,14 @@ status() {
     load_selection
     compose_files
     dc ps
+    if [[ -z $(dc ps -q) ]]; then
+        say "No Hello Ringfour services are running in Docker context $(docker context show)."
+        return
+    fi
+    if [[ -z $(dc ps -q daemon) ]]; then
+        say "Daemon is not running; the pairing page is unavailable."
+        return
+    fi
     say "Pairing and local status: http://127.0.0.1:8083/"
     say "Studio: https://studio.ringfour.eu"
 }
@@ -338,7 +349,7 @@ viewer() {
     compose_files
     [[ -n $(dc ps -q robot) ]] || fail "Robot is stopped. Run ./hello-ringfour.sh start."
     if [[ $HOST_OS == Darwin ]]; then
-        "$CHECKOUT/mac/mujoco-viewer.sh" --runtime "$HELLO_RINGFOUR_RUNTIME_DIR" \
+        "$ROOT/mac/viewer.sh" "$CHECKOUT" --runtime "$HELLO_RINGFOUR_RUNTIME_DIR" \
             --host 127.0.0.1 --port 8765
     else
         dc exec -d -T robot python -m xlerobot_viewer --runtime /run/xlerobot --host 127.0.0.1 --port 8765 --timeout 30

@@ -13,8 +13,12 @@ services:
       - xlerobot-maps:/var/lib/xlerobot/maps
     environment:
       XLEROBOT_CONTAINER_VIEWER: "false"
-      GALLIUM_DRIVER: zink
-      LD_LIBRARY_PATH: /opt/mesa-25.1.9/lib
+      MUJOCO_GL: osmesa
+      PYOPENGL_PLATFORM: osmesa
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GALLIUM_DRIVER: llvmpipe
+      MESA_LOADER_DRIVER_OVERRIDE: llvmpipe
+      LD_LIBRARY_PATH: ""
       DISPLAY: ""
     ports:
       - "127.0.0.1:8765:8765"

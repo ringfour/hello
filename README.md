@@ -3,10 +3,10 @@ Meet your first Ringfour robot. It’s an XLeRobot with two arms, a camera and a
 
 You can do this with a laptop and a terminal.
 [!NOTE]
-This is a preview for Windows with WSL 2 on x86-64 and Apple Silicon macOS. The Mac renderer and viewer still need a hardware acceptance run. You can try the simulator and Studio pairing today. The Camera Bot walkthrough is waiting on a validated App release.
+This is a preview for Windows with WSL 2 on x86-64 and Apple Silicon macOS. The Mac simulator and viewer have passed a local startup check; Studio pairing and App execution still need a full acceptance run. You can try the simulator and Studio pairing today. The Camera Bot walkthrough is waiting on a validated App release.
 
 1. Start the robot
-On Windows, you’ll need WSL 2 with WSLg and GPU support, Docker Desktop running with WSL integration enabled for your distro, and Git. On Apple Silicon macOS, you’ll need Docker Desktop, Git, and Python 3.12; see the [Mac setup guide](docs/macos.md). Install curl if you want the optional Ringfour CLI.
+On Windows, you’ll need WSL 2 with WSLg and GPU support, Docker Desktop running with WSL integration enabled for your distro, and Git. On Apple Silicon macOS, you’ll need Docker Desktop or Lighter, Git, and Python 3.12; see the [Mac setup guide](docs/macos.md). Install curl if you want the optional Ringfour CLI.
 
 Run this in your WSL terminal or Mac Terminal:
 git clone https://github.com/ringfour/hello.git
@@ -35,8 +35,6 @@ Your enrollment and saved map survive a normal stop and restart. If an App is st
 Stuck?
 - Setup won’t start. Run ./hello-ringfour.sh doctor to check your host, Docker and the release pins. After fixing the problem, run ./hello-ringfour.sh setup to resume.
 - The simulator stalls. Run ./hello-ringfour.sh logs robot --follow to see what the robot service is doing.
-- On WSL, if a command asks for the Docker socket group ID, run this in the same shell, then retry:
-  export HELLO_RINGFOUR_ENGINE_GID="$(stat -c '%g' /var/run/docker.sock)"
 Curious what’s running?
 XLeRobotROS provides the robot, ROS 2 Jazzy, MuJoCo, RTAB-Map and Nav2. The [Agent profile](robots/xlerobot/agent-profile.yaml) connects the robot’s ROS interfaces to Ringfour Apps. The Daemon handles pairing and App execution.
 
