@@ -1,7 +1,7 @@
 # XLeRobot lean simulator, reviewed against its ROS interface at 66431c8.
 name: xlerobot
 model: XLeRobot simulation
-version: "1"
+version: "2"
 protocol: 1
 frames: {map: map, odom: odom, base: base_footprint}
 
@@ -10,9 +10,18 @@ mobility:
   cmd_vel: /cmd_vel
   cmd_vel_stamped: false
   odom_topic: /odom
-  nav2_navigate_to_pose: /navigate_to_pose
+  navigation:
+    backend: nav2
+    config:
+      navigate_to_pose: /navigate_to_pose
   max_linear: 0.25
   max_angular: 0.5
+
+slam:
+  backend: rtabmap
+  map_topic: /map
+  config:
+    namespace: /rtabmap
 
 groups:
   left:
@@ -47,4 +56,8 @@ audit: {dir: /var/lib/ringfour/audit, retention_mb: 200}
 safety:
   stop_on_disconnect: true
   feedback_max_age: 0.5
-
+  stop_verification:
+    linear_velocity_limit: 0.02
+    angular_velocity_limit: 0.03
+    dwell: 0.2
+    timeout: 5.0
