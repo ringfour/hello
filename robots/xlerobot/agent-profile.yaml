@@ -1,4 +1,4 @@
-# XLeRobot lean simulator, reviewed against its ROS interface at 66431c8.
+# XLeRobot simulation profile for the revision pinned in versions.env.
 name: xlerobot
 model: XLeRobot simulation
 version: "2"
@@ -19,7 +19,7 @@ mobility:
 
 slam:
   backend: rtabmap
-  map_topic: /map
+  map_topic: /mapping/raw_grid
   config:
     namespace: /rtabmap
 
