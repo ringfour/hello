@@ -6,7 +6,7 @@ protocol: 1
 frames: {map: map, odom: odom, base: base_footprint}
 
 mobility:
-  locomotion: omni
+  locomotion: differential
   cmd_vel: /cmd_vel
   cmd_vel_stamped: false
   odom_topic: /odom

@@ -8,6 +8,8 @@ services:
     image: ${RINGFOUR_AGENT_IMAGE:?Set the locally built Agent image tag}
     pull_policy: never
     depends_on: [robot]
+    labels:
+      eu.ringfour.profile-revision: ${HELLO_RINGFOUR_PROFILE_REVISION:-}
     command:
       - agent
       - --profile
